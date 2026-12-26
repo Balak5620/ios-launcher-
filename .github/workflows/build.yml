@@ -1,0 +1,526 @@
+name: Build iOS Launcher APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.2'
+
+      - name: Create project structure
+        run: |
+          mkdir -p app/src/main/java/com/example/ioslauncher
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/mipmap-hdpi
+
+          cat > settings.gradle << 'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "iOSLauncher"
+          include ':app'
+          EOF
+
+          cat > build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application' version '8.1.4' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.10' apply false
+          }
+          EOF
+
+          cat > gradle.properties << 'EOF'
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat > app/build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+
+          android {
+              namespace 'com.example.ioslauncher'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.example.ioslauncher"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'androidx.viewpager2:viewpager2:1.0.0'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+              <application
+                  android:label="iOS Launcher"
+                  android:icon="@mipmap/ic_launcher"
+                  android:theme="@style/Theme.AppCompat.NoActionBar"
+                  android:hardwareAccelerated="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait"
+                      android:launchMode="singleTask"
+                      android:stateNotNeeded="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.HOME" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/bg_wallpaper.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:angle="270"
+                  android:startColor="#3A5FD9"
+                  android:centerColor="#6B5BD9"
+                  android:endColor="#9B7FE8"
+                  android:type="linear" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/bg_dock.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#55FFFFFF" />
+              <corners android:radius="28dp" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/bg_search.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#44FFFFFF" />
+              <corners android:radius="12dp" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/layout/activity_main.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <View android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/bg_wallpaper" />
+              <LinearLayout android:id="@+id/content"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical">
+                  <FrameLayout android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:paddingHorizontal="16dp"
+                      android:paddingTop="8dp"
+                      android:paddingBottom="8dp">
+                      <TextView android:id="@+id/searchBar"
+                          android:layout_width="match_parent"
+                          android:layout_height="38dp"
+                          android:background="@drawable/bg_search"
+                          android:gravity="center"
+                          android:text="Search"
+                          android:textColor="#DDFFFFFF"
+                          android:textSize="14sp" />
+                  </FrameLayout>
+                  <androidx.viewpager2.widget.ViewPager2
+                      android:id="@+id/pager"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1" />
+                  <LinearLayout android:id="@+id/pageDots"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_gravity="center_horizontal"
+                      android:orientation="horizontal"
+                      android:paddingVertical="10dp" />
+                  <LinearLayout android:id="@+id/dock"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginHorizontal="16dp"
+                      android:layout_marginBottom="12dp"
+                      android:background="@drawable/bg_dock"
+                      android:gravity="center"
+                      android:orientation="horizontal"
+                      android:padding="12dp" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat > app/src/main/res/layout/page.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <GridLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/grid"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:columnCount="4"
+              android:rowCount="4"
+              android:paddingHorizontal="8dp"
+              android:paddingTop="8dp" />
+          EOF
+
+          cat > app/src/main/res/layout/app_item.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_columnWeight="1"
+              android:layout_marginVertical="6dp"
+              android:background="?attr/selectableItemBackgroundBorderless"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_horizontal"
+              android:orientation="vertical"
+              android:padding="4dp">
+              <ImageView android:id="@+id/icon"
+                  android:layout_width="60dp"
+                  android:layout_height="60dp"
+                  android:scaleType="fitCenter" />
+              <TextView android:id="@+id/label"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="4dp"
+                  android:ellipsize="end"
+                  android:maxLines="1"
+                  android:shadowColor="#CC000000"
+                  android:shadowDx="0"
+                  android:shadowDy="1"
+                  android:shadowRadius="2"
+                  android:textColor="#FFFFFF"
+                  android:textSize="11sp" />
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/res/layout/dock_item.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:background="?attr/selectableItemBackgroundBorderless"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center"
+              android:orientation="vertical"
+              android:padding="4dp">
+              <ImageView android:id="@+id/icon"
+                  android:layout_width="60dp"
+                  android:layout_height="60dp"
+                  android:scaleType="fitCenter" />
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/java/com/example/ioslauncher/AppInfo.kt << 'EOF'
+          package com.example.ioslauncher
+          import android.content.Intent
+          import android.graphics.drawable.Drawable
+          data class AppInfo(
+              val packageName: String,
+              val label: String,
+              val icon: Drawable,
+              val intent: Intent
+          )
+          EOF
+
+          cat > app/src/main/java/com/example/ioslauncher/IconMapping.kt << 'EOF'
+          package com.example.ioslauncher
+          object IconMapping {
+              val map: Map<String, Pair<String, String>> = mapOf(
+                  "com.android.vending" to ("App Store" to "ic_ios_appstore"),
+                  "com.google.android.gm" to ("Mail" to "ic_ios_mail"),
+                  "com.google.android.apps.maps" to ("Maps" to "ic_ios_maps"),
+                  "com.google.android.apps.photos" to ("Photos" to "ic_ios_photos"),
+                  "com.google.android.apps.messaging" to ("Messages" to "ic_ios_messages"),
+                  "com.google.android.dialer" to ("Phone" to "ic_ios_phone"),
+                  "com.google.android.calendar" to ("Calendar" to "ic_ios_calendar"),
+                  "com.google.android.apps.nbu.files" to ("Files" to "ic_ios_files"),
+                  "com.google.android.keep" to ("Notes" to "ic_ios_notes"),
+                  "com.google.android.apps.youtube.music" to ("Music" to "ic_ios_music"),
+                  "com.google.android.youtube" to ("TV" to "ic_ios_tv"),
+                  "com.google.android.apps.tachyon" to ("FaceTime" to "ic_ios_facetime"),
+                  "com.google.android.calculator" to ("Calculator" to "ic_ios_calculator"),
+                  "com.google.android.deskclock" to ("Clock" to "ic_ios_clock"),
+                  "com.google.android.contacts" to ("Contacts" to "ic_ios_contacts"),
+                  "com.google.android.GoogleCamera" to ("Camera" to "ic_ios_camera"),
+                  "com.android.chrome" to ("Safari" to "ic_ios_safari"),
+                  "com.google.android.apps.weather" to ("Weather" to "ic_ios_weather")
+              )
+          }
+          EOF
+
+          cat > app/src/main/java/com/example/ioslauncher/AppRepository.kt << 'EOF'
+          package com.example.ioslauncher
+          import android.content.Context
+          import android.content.Intent
+          import androidx.core.content.ContextCompat
+          class AppRepository(private val ctx: Context) {
+              fun loadApps(): List<AppInfo> {
+                  val pm = ctx.packageManager
+                  val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                  val resolveInfos = pm.queryIntentActivities(main, 0)
+                  val result = mutableListOf<AppInfo>()
+                  for (ri in resolveInfos) {
+                      val pkg = ri.activityInfo.packageName
+                      if (pkg == ctx.packageName) continue
+                      val launchIntent = pm.getLaunchIntentForPackage(pkg) ?: continue
+                      val originalLabel = ri.loadLabel(pm).toString()
+                      val originalIcon = ri.loadIcon(pm)
+                      val override = IconMapping.map[pkg]
+                      if (override != null) {
+                          val (newLabel, iconResName) = override
+                          val iconRes = ctx.resources.getIdentifier(iconResName, "drawable", ctx.packageName)
+                          val icon = if (iconRes != 0) ContextCompat.getDrawable(ctx, iconRes) ?: originalIcon else originalIcon
+                          result.add(AppInfo(pkg, newLabel, icon, launchIntent))
+                      } else {
+                          result.add(AppInfo(pkg, originalLabel, originalIcon, launchIntent))
+                      }
+                  }
+                  return result.sortedBy { it.label.lowercase() }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/example/ioslauncher/MainActivity.kt << 'EOF'
+          package com.example.ioslauncher
+          import android.graphics.Color
+          import android.graphics.drawable.ShapeDrawable
+          import android.graphics.drawable.shapes.OvalShape
+          import android.os.Bundle
+          import android.util.TypedValue
+          import android.view.LayoutInflater
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.GridLayout
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.recyclerview.widget.RecyclerView
+          import androidx.viewpager2.widget.ViewPager2
+          class MainActivity : AppCompatActivity() {
+              private lateinit var pager: ViewPager2
+              private lateinit var pageDots: LinearLayout
+              private lateinit var dock: LinearLayout
+              private val dockPackages = listOf(
+                  "com.google.android.dialer",
+                  "com.android.chrome",
+                  "com.google.android.apps.messaging",
+                  "com.spotify.music"
+              )
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  window.statusBarColor = Color.TRANSPARENT
+                  window.navigationBarColor = Color.TRANSPARENT
+                  setContentView(R.layout.activity_main)
+                  pager = findViewById(R.id.pager)
+                  pageDots = findViewById(R.id.pageDots)
+                  dock = findViewById(R.id.dock)
+                  val content = findViewById<View>(R.id.content)
+                  ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+                      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                      v.setPadding(0, bars.top, 0, bars.bottom)
+                      insets
+                  }
+                  loadEverything()
+              }
+              override fun onResume() { super.onResume(); loadEverything() }
+              private fun loadEverything() {
+                  val allApps = AppRepository(this).loadApps()
+                  val dockApps = dockPackages.mapNotNull { pkg -> allApps.find { it.packageName == pkg } }
+                  val gridApps = allApps.filter { it.packageName !in dockPackages }
+                  buildDock(dockApps)
+                  buildPages(gridApps)
+              }
+              private fun buildDock(apps: List<AppInfo>) {
+                  dock.removeAllViews()
+                  val inflater = LayoutInflater.from(this)
+                  for (app in apps) {
+                      val item = inflater.inflate(R.layout.dock_item, dock, false)
+                      item.findViewById<ImageView>(R.id.icon).setImageDrawable(app.icon)
+                      item.setOnClickListener { try { startActivity(app.intent) } catch (_: Exception) {} }
+                      dock.addView(item)
+                  }
+              }
+              private fun buildPages(apps: List<AppInfo>) {
+                  val perPage = 16
+                  val pageCount = maxOf(1, (apps.size + perPage - 1) / perPage)
+                  pager.offscreenPageLimit = 1
+                  pager.adapter = object : RecyclerView.Adapter<PagesVH>() {
+                      override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PagesVH {
+                          val v = LayoutInflater.from(parent.context).inflate(R.layout.page, parent, false) as GridLayout
+                          return PagesVH(v)
+                      }
+                      override fun onBindViewHolder(holder: PagesVH, position: Int) {
+                          holder.grid.removeAllViews()
+                          val from = position * perPage
+                          val to = minOf(from + perPage, apps.size)
+                          val inflater = LayoutInflater.from(holder.grid.context)
+                          for (i in from until to) {
+                              val app = apps[i]
+                              val item = inflater.inflate(R.layout.app_item, holder.grid, false)
+                              item.findViewById<ImageView>(R.id.icon).setImageDrawable(app.icon)
+                              item.findViewById<TextView>(R.id.label).text = app.label
+                              item.setOnClickListener { try { startActivity(app.intent) } catch (_: Exception) {} }
+                              holder.grid.addView(item)
+                          }
+                      }
+                      override fun getItemCount() = pageCount
+                  }
+                  buildDots(pageCount)
+                  pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                      override fun onPageSelected(position: Int) { updateDots(position) }
+                  })
+              }
+              private fun buildDots(count: Int) {
+                  pageDots.removeAllViews()
+                  for (i in 0 until count) { pageDots.addView(makeDot(i == 0)) }
+              }
+              private fun updateDots(selected: Int) {
+                  for (i in 0 until pageDots.childCount) {
+                      pageDots.getChildAt(i).background = createDotBg(i == selected)
+                  }
+              }
+              private fun makeDot(active: Boolean): View {
+                  val size = dp(7)
+                  val v = View(this)
+                  v.layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(dp(4), 0, dp(4), 0) }
+                  v.background = createDotBg(active)
+                  return v
+              }
+              private fun createDotBg(active: Boolean): ShapeDrawable {
+                  return ShapeDrawable(OvalShape()).apply {
+                      paint.color = if (active) Color.WHITE else Color.argb(90, 255, 255, 255)
+                  }
+              }
+              private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+              @Deprecated("Deprecated in Java")
+              override fun onBackPressed() {}
+              private class PagesVH(val grid: GridLayout) : RecyclerView.ViewHolder(grid)
+          }
+          EOF
+
+          python3 -m pip install --quiet pillow --break-system-packages || python3 -m pip install --quiet pillow
+          python3 << 'PYEOF'
+          from PIL import Image, ImageDraw, ImageFont
+          import os
+
+          drawable = "app/src/main/res/drawable"
+          mipmap = "app/src/main/res/mipmap-hdpi"
+          os.makedirs(drawable, exist_ok=True)
+          os.makedirs(mipmap, exist_ok=True)
+
+          icons = {
+              "ic_ios_appstore": ((0, 122, 255), "A"),
+              "ic_ios_mail": ((0, 122, 255), "M"),
+              "ic_ios_maps": ((52, 199, 89), "M"),
+              "ic_ios_photos": ((255, 149, 0), "P"),
+              "ic_ios_messages": ((52, 199, 89), "S"),
+              "ic_ios_phone": ((52, 199, 89), "P"),
+              "ic_ios_calendar": ((255, 59, 48), "C"),
+              "ic_ios_files": ((0, 122, 255), "F"),
+              "ic_ios_notes": ((255, 204, 0), "N"),
+              "ic_ios_music": ((255, 45, 85), "M"),
+              "ic_ios_tv": ((0, 0, 0), "TV"),
+              "ic_ios_facetime": ((52, 199, 89), "F"),
+              "ic_ios_calculator": ((255, 149, 0), "+"),
+              "ic_ios_clock": ((0, 0, 0), "12"),
+              "ic_ios_contacts": ((142, 142, 147), "C"),
+              "ic_ios_camera": ((142, 142, 147), "C"),
+              "ic_ios_safari": ((0, 122, 255), "S"),
+              "ic_ios_weather": ((0, 122, 255), "22")
+          }
+
+          def make_icon(path, color, letter, size=256):
+              img = Image.new("RGBA", (size, size), (0,0,0,0))
+              d = ImageDraw.Draw(img)
+              r = size // 5
+              d.rounded_rectangle([0,0,size,size], radius=r, fill=color)
+              try:
+                  font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size // 2)
+              except Exception:
+                  font = ImageFont.load_default()
+              bbox = d.textbbox((0,0), letter, font=font)
+              w, h = bbox[2]-bbox[0], bbox[3]-bbox[1]
+              d.text(((size-w)/2 - bbox[0], (size-h)/2 - bbox[1]), letter, font=font, fill=(255,255,255,255))
+              img.save(path)
+
+          for name, (color, letter) in icons.items():
+              make_icon(f"{drawable}/{name}.png", color, letter)
+
+          make_icon(f"{mipmap}/ic_launcher.png", (58, 95, 217), "iOS")
+          PYEOF
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-launcher-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
